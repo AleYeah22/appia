@@ -63,6 +63,7 @@ export function Settings() {
           <li>Transporte público: <a href="https://transitous.org/" target="_blank" rel="noreferrer">Transitous</a>, un servicio comunitario. <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer">Fuentes de los horarios</a>. No cubre todas las ciudades.</li>
           <li>Descripciones: Wikipedia, CC BY-SA 4.0. Fotos sugeridas: Wikimedia Commons, cada una con su autor y licencia.</li>
           <li>Lo que buscas y las coordenadas de tus rutas se envían a esos servicios para obtener respuesta. Tus viajes solo están en tus dispositivos y en tu Drive.</li>
+          <li><a href="privacidad.html">Política de Privacidad</a></li>
           {repo && name && <li>Contacto: <a href={`https://github.com/${repo}/${name}/issues`} target="_blank" rel="noreferrer">página del proyecto en GitHub</a>.</li>}</ul></section>
       </main>
     </div>
