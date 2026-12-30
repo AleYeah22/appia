@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test';
+import { addPlace, mockServices, newTrip } from './mocks';
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+test.describe('modo viaje', () => {
+  test.use({ serviceWorkers: 'block', geolocation: { latitude: -23.6, longitude: -65.4 }, permissions: ['geolocation'] });
+  test('día actual, siguiente, visitado, orden, gastos y alternativas', async ({ page, context }) => {
+    await mockServices(context);
+    await newTrip(page, 'Norte', today(), today());
+    await addPlace(page, 'Museo', 'Día 1');
+    await page.getByRole('button', { name: 'Cerrar panel' }).click();
+    await addPlace(page, 'Pucará', 'Día 1');
+    await page.getByRole('button', { name: 'Cerrar panel' }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'En viaje' }).click();
+    const next = page.getByRole('region', { name: 'Siguiente actividad' });
+    await expect(page.locator('.day-switch')).toContainText('Hoy');
+    await expect(next).toContainText('Museo Terry');
+    await expect(next.getByRole('link', { name: 'Navegar' })).toHaveAttribute('href', /dir_action=navigate/);
+    await next.getByRole('button', { name: /Cuánto me falta/ }).click();
+    await expect(next).toContainText('30 min');
+    await next.getByRole('button', { name: 'Está cerrado' }).click();
+    await expect(page.getByRole('heading', { name: 'Alternativas' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Cambiar orden' }).click();
+    await page.getByRole('button', { name: 'Bajar' }).first().click();
+    await expect(next).toContainText('Pucará de Tilcara');
+    await next.getByRole('button', { name: 'Visitado' }).click();
+    await expect(next).toContainText('Museo Terry');
+    await page.getByRole('button', { name: 'Gastos' }).click();
+    await page.getByLabel('Concepto').fill('Entrada'); await page.getByLabel('Importe').fill('1500,50');
+    await page.getByRole('button', { name: 'Registrar gasto' }).click();
+    await expect(page.locator('.list')).toContainText('1500,5 ARS');
+    await page.reload();
+    await expect(page.locator('.timeline .done')).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});
+test('abre y edita sin internet', async ({ page, context }) => {
+  await page.goto('/');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByRole('button', { name: 'Nuevo viaje' }).first().click();
+  await page.getByLabel('Nombre', { exact: true }).fill('Sin señal');
+  await page.getByRole('button', { name: 'Crear viaje' }).click();
+  await expect(page.locator('.trip-name')).toContainText('Sin señal');
+  await page.goto('/#/'); await page.reload();
+  await page.getByRole('heading', { name: 'Sin señal' }).click();
+  await expect(page.locator('.trip-name')).toContainText('Sin señal');
+});
