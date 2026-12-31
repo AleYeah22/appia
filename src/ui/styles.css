@@ -138,3 +138,4 @@ dialog { border: 0; border-radius: 14px; padding: 0; width: min(480px, calc(100v
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0s !important; transition-duration: 0s !important; } }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; } .leg .steps-box, .leg-note { flex-basis: 100%; margin: 0; } .steps-box summary { cursor: pointer; color: var(--ink, inherit); overflow-wrap: anywhere; } .steps-box .steps { padding: 5px 0 5px 14px; } .steps-box p { margin: 2px 0; } .leg-note { color: var(--warn); }
+.home:has(.home-foot) { min-height: 100dvh; display: flex; flex-direction: column; } .home:has(.home-foot) main { width: 100%; box-sizing: border-box; flex: 1; } .home-foot { border-top: 1px solid var(--line); padding: 18px 18px 26px; text-align: center; font-size: .9rem; color: var(--muted); } .home-foot p { max-width: 46rem; margin: 4px auto; }

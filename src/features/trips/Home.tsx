@@ -108,6 +108,10 @@ export function Home() {
           {!shown.length && <Empty icon={view === 'trash' ? 'trash' : 'archive'} title={view === 'trash' ? 'La papelera está vacía' : 'No hay viajes archivados'} />}
         </>}
       </main>
+      <footer className="home-foot">
+        <p>Appia sirve para planificar viajes sobre el mapa, organizarlos por días y consultarlos sin internet. Si conectas Google Drive, guarda ahí una copia para usarla en tus otros dispositivos.</p>
+        <p>Hecha por <a href="https://github.com/AleYeah22" target="_blank" rel="noreferrer">AleYeah22</a> · <a href="https://github.com/AleYeah22/appia" target="_blank" rel="noreferrer">Código abierto</a> · <a href="privacidad.html">Política de Privacidad</a></p>
+      </footer>
       {form && <NewTrip folderId={form.folderId} onClose={() => setForm(null)} />}
       {edit && <TripForm trip={edit} folders={folders} onClose={() => setEdit(null)} />}
     </div>
