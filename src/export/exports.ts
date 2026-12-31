@@ -12,16 +12,18 @@ export function download(name: string, content: BlobPart, type: string) {
 }
 export const fileName = (s: string) => s.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'viaje';
 
-const toBase64 = async (b: Blob) => {
+export const toBase64 = async (b: Blob) => {
   const bytes = new Uint8Array(await b.arrayBuffer());
   let s = '';
   for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return btoa(s);
 };
 
+export const fromBase64 = (b64: string) => new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], { type: 'image/jpeg' });
+
 /** Exporta los viajes indicados, o toda la biblioteca si no se indica ninguno. */
 export async function exportJson(tripIds?: string[], d: AdIterDB = mainDb): Promise<string> {
-  const library = (await scopeEntities(LIBRARY, d)).filter((e) => !e.deletedAt);
+  const library = (await scopeEntities(LIBRARY, d)).filter((e) => !e.deletedAt && e.kind !== 'link');
   const ids = tripIds ?? (await d.entities.where('kind').equals('trip').filter((e) => !e.deletedAt).primaryKeys());
   const inTrips = (await Promise.all(ids.map((id) => scopeEntities(id, d)))).flat().filter((e) => !e.deletedAt);
   const photos: Record<string, string> = {};
@@ -37,8 +39,7 @@ export async function exportJson(tripIds?: string[], d: AdIterDB = mainDb): Prom
 export async function importJson(text: string, d: AdIterDB = mainDb): Promise<string[]> {
   const f = parseFile(text);
   const photos = new Map(Object.entries(f.photos ?? {}).map(([id, b64]) => {
-    const raw = atob(b64);
-    return [id, new Blob([Uint8Array.from(raw, (ch) => ch.charCodeAt(0))], { type: 'image/jpeg' })] as const;
+    return [id, fromBase64(b64)] as const;
   }));
   const names: string[] = [];
   await d.transaction('rw', d.entities, d.pending, d.blobs, async () => {

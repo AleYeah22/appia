@@ -11,7 +11,7 @@ import { Icon } from '../../ui/Icon';
 import { SyncPanel } from '../SyncBadge';
 import { importFlow } from '../trips/Home';
 
-const KIND: Record<Entity['kind'], string> = { folder: 'Carpeta', category: 'Categoría', trip: 'Viaje', place: 'Lugar', itinerary: 'Itinerario', day: 'Día', stop: 'Actividad', leg: 'Traslado', expense: 'Gasto', photo: 'Foto' };
+const KIND: Record<Entity['kind'], string> = { folder: 'Carpeta', category: 'Categoría', trip: 'Viaje', place: 'Lugar', itinerary: 'Itinerario', day: 'Día', stop: 'Actividad', leg: 'Traslado', expense: 'Gasto', photo: 'Foto', link: 'Viaje compartido' };
 const title = (e: Entity) => ('name' in e && e.name) || ('title' in e && e.title) || ('concept' in e && e.concept) || KIND[e.kind];
 const IGNORE = new Set(['id', 'kind', 'updatedAt', 'by', 'order', 'tripId', 'sources']);
 const diff = (a: Entity, b: Entity) => {

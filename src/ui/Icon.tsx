@@ -3,7 +3,7 @@ import {
   ChevronDown, ChevronLeft, ChevronRight, Church, Clock, CloudAlert, CloudCheck, CloudOff, CloudUpload, Coffee, Columns3, Copy, Download, ExternalLink, Eye,
   EyeOff, Folder, FolderPlus, Footprints, Frame, GripVertical, HardDrive, House, Info, Landmark, Link, List, LocateFixed, LogIn, Map, MapPin, MapPinned,
   Monitor, Moon, Mountain, Navigation, Pencil, Plus, Printer, RefreshCw, Route, Satellite, Search, Settings, ShoppingBag, Smartphone, Star, Tags, Tent,
-  Ticket, TrainFront, Trash2, TreePine, TriangleAlert, Undo2, Upload, Utensils, Wallet, Waves, Wine, X,
+  Ticket, TrainFront, Trash2, TreePine, TriangleAlert, Undo2, Upload, Users, Utensils, Wallet, Waves, Wine, X,
 } from 'lucide';
 import { createElement } from 'react';
 
@@ -18,7 +18,7 @@ const ICONS = {
   folderPlus: FolderPlus, foot: Footprints, grip: GripVertical, drive: HardDrive, home: House, info: Info, link: Link, list: List, locate: LocateFixed,
   login: LogIn, map: Map, monitor: Monitor, moon: Moon, navigate: Navigation, edit: Pencil, plus: Plus, print: Printer, sync: RefreshCw, route: Route,
   satellite: Satellite, search: Search, settings: Settings, phone: Smartphone, tags: Tags, trash: Trash2, warn: TriangleAlert, undo: Undo2, upload: Upload,
-  wallet: Wallet, close: X,
+  wallet: Wallet, close: X, users: Users,
 } as unknown as Record<string, Node>;
 export const CATEGORY_ICONS = ['monument', 'ruins', 'museum', 'church', 'building', 'castle', 'city', 'mountain', 'tree', 'waves', 'view', 'activity', 'camera', 'star', 'lunch', 'dinner', 'coffee', 'bed', 'tent', 'shop', 'transport', 'pin'];
 

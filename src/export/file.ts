@@ -9,7 +9,7 @@ const TEXT: Partial<Record<Entity['kind'], string[]>> = {
   folder: ['name', 'order'], category: ['name', 'color', 'icon', 'order'], trip: ['name', 'startDate', 'endDate'],
   place: ['tripId', 'name', 'openingHours', 'website', 'city'], itinerary: ['tripId', 'name', 'order'],
   day: ['tripId', 'itineraryId', 'order', 'date'], stop: ['tripId', 'dayId', 'order', 'time', 'title', 'mode'],
-  leg: ['tripId', 'polyline', 'mode'], expense: ['tripId', 'concept'], photo: ['tripId', 'placeId'],
+  leg: ['tripId', 'polyline', 'mode'], expense: ['tripId', 'concept'], photo: ['tripId', 'placeId'], link: ['sharedId', 'fileId', 'photosId'],
 };
 const NUMS: Partial<Record<Entity['kind'], string[]>> = {
   place: ['lat', 'lng'], leg: ['meters', 'seconds'], expense: ['amount'],

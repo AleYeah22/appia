@@ -1,12 +1,20 @@
 import Dexie, { type Table } from 'dexie';
 import { generateKeyBetween } from 'fractional-indexing';
-import { LIBRARY, scopeOf, type Entity, type EntityOf, type Kind } from '../domain/types';
+import { LIBRARY, LIBRARY_KINDS, scopeOf, type Entity, type EntityOf, type Kind } from '../domain/types';
 import { DEFAULT_CATEGORIES } from '../domain/categories';
 
 /** Cambio local aún no confirmado en Drive. `base` es la versión de la que partió. */
 export interface Pending { id: string; scope: string; base: number }
 export interface Conflict { id: string; entityId: string; at: number; kept: Entity; lost: Entity }
-export interface RemoteFile { scope: string; fileId: string; md5: string }
+export interface RemoteFile {
+  scope: string; fileId: string; md5: string;
+  /** El dueño dejó de compartir el viaje. */
+  lost?: boolean;
+  /** Fotos que contiene el archivo de fotos compartidas. */
+  ids?: string[];
+}
+export const linkId = (tripId: string) => `link|${tripId}`;
+export const photosScope = (tripId: string) => `fotos|${tripId}`;
 
 /** Convierte un lugar del formato anterior sin perder texto. */
 export function mergeHistory(e: object) {
@@ -111,6 +119,17 @@ export function orderAt(list: { order: string }[], index: number): string {
 export const orderEnd = (list: { order: string }[]) =>
   generateKeyBetween(list.reduce<string | null>((m, x) => (m === null || x.order > m ? x.order : m), null), null);
 
+/** Quita un viaje ajeno de este dispositivo. No es un borrado: a los demás no les afecta. */
+export async function forgetTrip(tripId: string, d: AdIterDB = db) {
+  await d.transaction('rw', d.entities, d.pending, d.blobs, d.remote, async () => {
+    const list = await d.entities.where('tripId').equals(tripId).toArray();
+    await d.blobs.bulkDelete(list.filter((e) => e.kind === 'photo').map((e) => e.id));
+    await d.entities.bulkDelete([tripId, ...list.map((e) => e.id)]);
+    await d.pending.where('scope').equals(tripId).delete();
+    await d.remote.bulkDelete([tripId, photosScope(tripId)]);
+  });
+}
+
 /** Copia entidades de un viaje con ids nuevos y referencias internas actualizadas. */
 export function cloneTrip(entities: Entity[]): { entities: Entity[]; ids: Map<string, string> } {
   const ids = new Map<string, string>();
@@ -143,7 +162,7 @@ export async function duplicateTrip(tripId: string, d: AdIterDB = db): Promise<s
 }
 
 export async function scopeEntities(scope: string, d: AdIterDB = db): Promise<Entity[]> {
-  if (scope === LIBRARY) return d.entities.where('kind').anyOf('folder', 'category').toArray();
+  if (scope === LIBRARY) return d.entities.where('kind').anyOf(LIBRARY_KINDS).toArray();
   const trip = await d.entities.get(scope);
   const rest = await d.entities.where('tripId').equals(scope).toArray();
   return trip ? [trip, ...rest] : rest;

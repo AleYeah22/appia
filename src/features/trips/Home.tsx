@@ -4,11 +4,12 @@ import { create, db, duplicateTrip, orderEnd, patch, put, restore, sorted } from
 import type { Folder, Trip } from '../../domain/types';
 import { formatDate } from '../../domain/format';
 import { download, exportJson, fileName, importJson } from '../../export/exports';
-import { Empty, fail, Field, IconButton, Modal, Select, toast } from '../../ui/kit';
+import { ask, Empty, fail, Field, IconButton, Modal, Select, toast } from '../../ui/kit';
 import { Icon } from '../../ui/Icon';
 import { go } from '../../ui/router';
 import { addTrip, deleteWithUndo } from '../data';
 import { SyncBadge } from '../SyncBadge';
+import { leaveFlow, ShareDialog, useLinks } from '../Share';
 
 export const pickFile = (accept: string) => new Promise<File | null>((ok) => {
   const i = document.createElement('input');
@@ -41,32 +42,40 @@ export function Home() {
   const [view, setView] = useState<'active' | 'archived' | 'trash'>('active');
   const [form, setForm] = useState<{ folderId: string | null } | null>(null);
   const [edit, setEdit] = useState<Trip | null>(null);
+  const [share, setShare] = useState<Trip | null>(null);
+  const links = useLinks();
   if (!q) return null;
   const { folders, counts } = q;
   const folderIds = new Set(folders.map((f) => f.id));
   const shown = q.trips.filter((t) => (view === 'trash' ? t.deletedAt : !t.deletedAt && t.archived === (view === 'archived')));
   const newFolder = (parentId: string | null) => create('folder', { name: 'Nueva carpeta', parentId, order: orderEnd(folders) });
 
-  const card = (t: Trip) => (
+  const card = (t: Trip) => { const link = links.get(t.id), guest = !!link && !link.owner; return (
     <article key={t.id} className="trip-card">
       <button type="button" className="trip-open" disabled={!!t.deletedAt} onClick={() => go('viaje', t.id)}>
         <h3>{t.name}</h3>
         <span className="muted">{range(t)} · {counts.get(t.id) ?? 0} {counts.get(t.id) === 1 ? 'lugar' : 'lugares'}</span>
+        {link && <span className="shared-tag"><Icon name="users" size={14} /> {guest ? `Compartido por ${link.ownerName || 'otra persona'}` : 'Compartido'}</span>}
         {t.description && <p>{t.description}</p>}
       </button>
       <div className="trip-actions">
         {t.deletedAt ? <button type="button" className="btn" onClick={() => void restore([t.id])}><Icon name="undo" /> Recuperar</button> : <>
           <button type="button" className="btn" onClick={() => go('en-viaje', t.id)}><Icon name="phone" /> En viaje</button>
           <span className="spacer" />
+          <IconButton icon="users" label={`Compartir ${t.name}`} onClick={() => setShare(t)} />
           <IconButton icon="edit" label={`Editar ${t.name}`} onClick={() => setEdit(t)} />
           <IconButton icon="copy" label={`Duplicar ${t.name}`} onClick={() => duplicateTrip(t.id).then(() => toast('Viaje duplicado, sin gastos ni visitas marcadas.')).catch(fail)} />
           <IconButton icon="download" label={`Exportar ${t.name}`} onClick={() => exportJson([t.id]).then((j) => download(`${fileName(t.name)}.appia.json`, j, 'application/json')).catch(fail)} />
-          <IconButton icon={t.archived ? 'unarchive' : 'archive'} label={`${t.archived ? 'Desarchivar' : 'Archivar'} ${t.name}`} onClick={() => void patch('trip', t.id, { archived: !t.archived })} />
-          <IconButton icon="trash" danger label={`Eliminar ${t.name}`} onClick={() => void deleteWithUndo(null, t.id, `«${t.name}» se movió a la papelera.`)} />
+          {!guest && <IconButton icon={t.archived ? 'unarchive' : 'archive'} label={`${t.archived ? 'Desarchivar' : 'Archivar'} ${t.name}`} onClick={() => void patch('trip', t.id, { archived: !t.archived })} />}
+          {guest ? <IconButton icon="trash" danger label={`Salir de ${t.name}`} onClick={() => void leaveFlow(t)} />
+            : <IconButton icon="trash" danger label={`Eliminar ${t.name}`} onClick={async () => {
+              if (link && !(await ask('¿Eliminar para todos?', 'Este viaje está compartido: también desaparecerá para las personas invitadas.', 'Eliminar'))) return;
+              await deleteWithUndo(null, t.id, `«${t.name}» se movió a la papelera.`);
+            }} />}
         </>}
       </div>
     </article>
-  );
+  ); };
   const folder = (f: Folder, depth: number) => (
     <details key={f.id} open className="folder" style={{ marginLeft: depth ? 20 : 0 }}>
       <summary><Icon name="folder" /><FolderName f={f} /><span className="spacer" />
@@ -113,6 +122,7 @@ export function Home() {
         <p>Hecha por <a href="https://github.com/AleYeah22" target="_blank" rel="noreferrer">AleYeah22</a> · <a href="https://github.com/AleYeah22/appia" target="_blank" rel="noreferrer">Código abierto</a> · <a href="privacidad.html">Política de Privacidad</a></p>
       </footer>
       {form && <NewTrip folderId={form.folderId} onClose={() => setForm(null)} />}
+      {share && <ShareDialog trip={share} onClose={() => setShare(null)} />}
       {edit && <TripForm trip={edit} folders={folders} onClose={() => setEdit(null)} />}
     </div>
   );
@@ -145,6 +155,7 @@ export function NewTrip({ folderId, onClose }: { folderId: string | null; onClos
 }
 export function TripForm({ trip, folders, onClose }: { trip: Trip; folders: Folder[]; onClose: () => void }) {
   const t = (useLiveQuery(() => db.entities.get(trip.id), [trip.id]) as Trip | undefined) ?? trip;
+  const link = useLinks().get(t.id);
   const save = (x: Partial<Trip>) => void patch('trip', t.id, x);
   return (
     <Modal title="Datos del viaje" onClose={onClose}>
@@ -154,7 +165,8 @@ export function TripForm({ trip, folders, onClose }: { trip: Trip; folders: Fold
         <div className="cols"><Field label="Desde" type="date" value={t.startDate} onSave={(startDate) => save({ startDate })} /><Field label="Hasta" type="date" value={t.endDate} onSave={(endDate) => save({ endDate })} /></div>
         <p className="muted">Cambiar estas fechas no mueve los días ya creados: cada día tiene la suya.</p>
         <div className="cols">
-          <Select label="Carpeta" value={t.folderId ?? ''} onChange={(v) => save({ folderId: v || null })}><option value="">Ninguna</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select>
+          {/* Las carpetas son de cada persona. */}
+          {(!link || link.owner) && <Select label="Carpeta" value={t.folderId ?? ''} onChange={(v) => save({ folderId: v || null })}><option value="">Ninguna</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select>}
           <Field label="Moneda habitual" value={t.currency} onSave={(c) => c.trim() && save({ currency: c.trim().toUpperCase().slice(0, 5) })} />
         </div>
         <footer><button type="button" className="btn primary" onClick={onClose}>Listo</button></footer>

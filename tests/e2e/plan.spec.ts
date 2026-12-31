@@ -271,3 +271,44 @@ test('transporte público: horarios, actualización en cadena y sin cobertura', 
   await expect(legs.first()).toContainText('25 min (a mano)');
   expect(net.transit.length).toBeLessThanOrEqual(n + 2); // el segundo traslado recién ahora tiene hora
 });
+
+test('dos personas editan el mismo viaje a la vez', async ({ page, context, browser }) => {
+  const drive = new FakeDrive(); await drive.attach(context, 'ana');
+  await newTrip(page, 'Entre dos'); await addPlace(page, 'Pucará', 'Día 1');
+  await page.getByRole('button', { name: 'Compartir viaje' }).click();
+  await page.getByRole('button', { name: 'Conectar Google Drive' }).click();
+  await page.getByLabel('Correo de Google de la otra persona').fill('beto@prueba.test');
+  await page.getByRole('button', { name: 'Invitar a editar' }).click();
+  await expect(page.getByText('Pueden editar')).toBeVisible();
+  const url = await page.getByLabel('Enlace para las personas invitadas').inputValue();
+  expect(drive.mails.at(-1)).toContain(url);
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+
+  const other = await browser.newContext({ baseURL: 'http://localhost:4179', viewport: { width: 390, height: 800 }, serviceWorkers: 'block' });
+  await mockServices(other); await drive.attach(other, 'beto');
+  const p2 = await other.newPage(); await p2.goto(url);
+  await p2.getByRole('button', { name: 'Conectar Google Drive' }).click();
+  await p2.getByRole('button', { name: 'Abrir el viaje' }).click();
+  await expect(p2.locator('.marker')).toHaveCount(1);
+  expect(await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Los cambios llegan solos en ambos sentidos, sin tocar «Sincronizar».
+  await addPlace(p2, 'Museo', 'Día 1');
+  await expect(page.locator('.marker')).toHaveCount(2, { timeout: 15000 });
+  await page.locator('.stop-main').first().click();
+  await page.getByLabel('Comentarios').fill('llevar agua'); await page.getByLabel('Comentarios').blur();
+  await p2.goto(p2.url().split('#')[0] + '#/'); await expect(p2.locator('.shared-tag')).toContainText('Compartido por Ana');
+  await expect(p2.getByRole('button', { name: 'Eliminar Entre dos' })).toHaveCount(0);
+  await p2.getByRole('heading', { name: 'Entre dos' }).click();
+  await p2.getByRole('button', { name: 'Días', exact: true }).click(); await p2.locator('.stop-main').first().click();
+  await expect(p2.getByLabel('Comentarios')).toHaveValue('llevar agua', { timeout: 15000 });
+  // Al quitarle el acceso, conserva lo que tenía y se le avisa.
+  await page.getByRole('button', { name: 'Compartir viaje' }).click();
+  await page.getByRole('button', { name: 'Quitar a beto' }).click(); await page.getByRole('button', { name: 'Quitar', exact: true }).click();
+  await expect(page.getByText('Pueden editar')).toHaveCount(0);
+  await p2.getByRole('button', { name: 'Cerrar panel' }).click(); await p2.getByRole('button', { name: 'Días', exact: true }).click();
+  await expect(p2.getByText('Ya no tienes acceso')).toBeVisible({ timeout: 15000 });
+  await p2.getByRole('button', { name: 'Quitar de mis viajes' }).click(); await p2.getByRole('button', { name: 'Salir', exact: true }).click();
+  await expect(p2.getByRole('heading', { name: 'Entre dos' })).toHaveCount(0);
+  await expect(page.locator('.stop-main')).toHaveCount(2);
+  await other.close();
+});

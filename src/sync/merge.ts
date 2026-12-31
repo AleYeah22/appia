@@ -1,4 +1,4 @@
-import { scopeOf, type Entity } from '../domain/types';
+import { LIBRARY_KINDS, scopeOf, type Entity } from '../domain/types';
 import { uid, type AdIterDB } from '../db/db';
 
 /** >0 si `a` es más nueva que `b`. */
@@ -39,7 +39,7 @@ export async function mergeRemote(d: AdIterDB, scope: string, remote: Entity[]):
     }
     if (!ahead) {
       const local = scope === 'library'
-        ? await d.entities.where('kind').anyOf('folder', 'category').primaryKeys()
+        ? await d.entities.where('kind').anyOf(LIBRARY_KINDS).primaryKeys()
         : [...(await d.entities.where('tripId').equals(scope).primaryKeys()), ...((await d.entities.get(scope)) ? [scope] : [])];
       ahead = local.some((id) => !seen.has(id));
     }

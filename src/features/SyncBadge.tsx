@@ -43,7 +43,7 @@ export function SyncPanel() {
         <dt>Última sincronización</dt><dd>{s.lastSync ? new Date(s.lastSync).toLocaleString('es', { dateStyle: 'long', timeStyle: 'short', hour12: isHour12() }) : 'Todavía ninguna'}</dd>
         <dt>Cambios sin subir</dt><dd>{s.account ? s.pending : 'No aplica sin cuenta'}</dd>
       </dl>
-      <p className="muted">Todo se guarda primero en este dispositivo. Con Drive conectado, se copia a la carpeta «Appia» de tu cuenta mientras la aplicación está abierta. Appia solo puede ver los archivos que ella misma creó.</p>
+      <p className="muted">Todo se guarda primero en este dispositivo. Con Drive conectado, se copia a la carpeta «Appia» de tu cuenta mientras la aplicación está abierta. Appia solo puede ver los archivos que ella misma creó y los de viajes compartidos que tú autorices.</p>
       {!s.configured && <p className="note">Falta configurar el acceso a Google. Mientras tanto puedes pasar viajes entre dispositivos con Exportar e Importar.</p>}
       <div className="row">
         {s.configured && !s.hasToken && <button type="button" className="btn primary" onClick={connectDrive} disabled={!s.online}><Icon name="login" /> {s.account ? 'Reconectar con Google' : 'Conectar Google Drive'}</button>}

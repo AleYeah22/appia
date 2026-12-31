@@ -12,6 +12,7 @@ import { go } from '../../ui/router';
 import { addItinerary, DAY_COLORS, dayTitle, deleteWithUndo, useAutoLegs, useTrip, type TripData } from '../data';
 import { TripForm } from '../trips/Home';
 import { SyncBadge } from '../SyncBadge';
+import { LostNotice, ShareDialog } from '../Share';
 import { DraftCard, draftFromPoint, SearchBox, type Draft } from './AddPlace';
 import { DayBoard } from './DayBoard';
 import { DayEditor, StopEditor } from './Editors';
@@ -54,6 +55,7 @@ function PlannerView({ data }: { data: TripData }) {
   const [status, setStatus] = useState<Status>('all');
   const [dayFilter, setDayFilter] = useState('all');
   const [editTrip, setEditTrip] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [itPick, setItPick] = useState(() => localStorage.getItem(`ad-iter-it-${trip.id}`) ?? '');
   const map = useRef<MapAdapter | null>(null);
@@ -128,12 +130,14 @@ function PlannerView({ data }: { data: TripData }) {
         <span className="spacer" />
         <SyncBadge />
         <button type="button" className="btn on-dark" aria-label="En viaje" onClick={() => go('en-viaje', trip.id)}><Icon name="phone" /> <span>En viaje</span></button>
+        <IconButton icon="users" label="Compartir viaje" onClick={() => setSharing(true)} />
         <IconButton icon="download" label="Exportar e imprimir" onClick={() => setExporting(true)} />
         <span className="wide-only"><IconButton icon="settings" label="Ajustes" onClick={() => go('ajustes')} /></span>
       </header>
       <aside className="side" aria-label="Contenido del viaje">
         <div className="tabs" role="tablist">{tabs.map(([k, l]) => <button type="button" role="tab" key={k} aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
         <div className="scroll">
+          <LostNotice trip={trip} />
           {tab === 'trips' && <TripsPanel current={trip.id} />}
           {tab === 'days' && <>
             <ItineraryBar data={data} current={itinerary?.id ?? ''} onPick={(id) => { localStorage.setItem(`ad-iter-it-${trip.id}`, id); setItPick(id); setSel(null); setDayFilter('all'); }} board={board} onBoard={() => setBoard(!board)} />
@@ -165,6 +169,7 @@ function PlannerView({ data }: { data: TripData }) {
         {tabs.map(([k, l, i]) => <button type="button" key={k} aria-current={!mobileMap && tab === k && !sel} onClick={() => { setTab(k); setMobileMap(false); setBoard(false); setSel(null); }}><Icon name={i} />{l}</button>)}
       </nav>
       {editTrip && <TripForm trip={trip} folders={folders} onClose={() => setEditTrip(false)} />}
+      {sharing && <ShareDialog trip={trip} onClose={() => setSharing(false)} />}
       {exporting && <Modal title="Exportar" onClose={() => setExporting(false)}><div className="stack export-list">
         <button type="button" className="btn" disabled={!itinerary} onClick={() => go('imprimir', trip.id, itinerary!.id)}><Icon name="print" /><span><strong>Itinerario para imprimir o guardar en PDF</strong><small>Horarios, traslados, direcciones y notas</small></span></button>
         <button type="button" className="btn" onClick={() => download(`${fileName(trip.name)}-lugares.csv`, placesCsv(data.places, data.categories), 'text/csv;charset=utf-8')}><Icon name="list" /><span><strong>Lista de lugares (CSV)</strong><small>Para Excel o Google Sheets</small></span></button>

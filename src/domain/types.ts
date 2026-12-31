@@ -69,15 +69,19 @@ export interface Expense extends InTrip {
 }
 export interface Photo extends InTrip { kind: 'photo'; placeId: string; name: string; caption: string; source?: string }
 
-export type Entity = Folder | Category | Trip | Place | Itinerary | Day | Stop | Leg | Expense | Photo;
+/** Viaje compartido. Vive en la biblioteca de cada persona y apunta a los archivos de Drive del dueño. */
+export interface TripLink extends Base { kind: 'link'; sharedId: string; fileId: string; photosId: string; owner: boolean; ownerName: string }
+
+export type Entity = Folder | Category | Trip | Place | Itinerary | Day | Stop | Leg | Expense | Photo | TripLink;
 export type Kind = Entity['kind'];
 export type EntityOf<K extends Kind> = Extract<Entity, { kind: K }>;
-export const KINDS: Kind[] = ['folder', 'category', 'trip', 'place', 'itinerary', 'day', 'stop', 'leg', 'expense', 'photo'];
+export const KINDS: Kind[] = ['folder', 'category', 'trip', 'place', 'itinerary', 'day', 'stop', 'leg', 'expense', 'photo', 'link'];
+export const LIBRARY_KINDS: Kind[] = ['folder', 'category', 'link'];
 export const SCHEMA_VERSION = 1;
 export const LIBRARY = 'library';
 
 /** Archivo de Drive al que pertenece una entidad: la biblioteca o un viaje. */
 export function scopeOf(e: Entity): string {
-  if (e.kind === 'folder' || e.kind === 'category') return LIBRARY;
+  if (e.kind === 'folder' || e.kind === 'category' || e.kind === 'link') return LIBRARY;
   return e.kind === 'trip' ? e.id : e.tripId;
 }

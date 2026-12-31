@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AdIterDB, create, duplicateTrip, orderAt, patch, put, remove, removeCascade, restore, sorted } from '../../src/db/db';
+import { AdIterDB, create, duplicateTrip, linkId, orderAt, patch, put, remove, removeCascade, restore, sorted } from '../../src/db/db';
 import { syncOnce } from '../../src/sync/engine';
 import type { RemoteItem, RemoteStore } from '../../src/sync/remoteStore';
 import { dayLinks, exportJson, importJson, placesCsv } from '../../src/export/exports';
@@ -12,6 +12,7 @@ class FakeDrive implements RemoteStore {
   n = 0;
   beforeUpdate?: () => Promise<void>;
   async list() { return [...this.files.values()]; }
+  async info(id: string) { const f = this.files.get(id); return f ? { ...f, owned: true, ownerName: 'Ana' } : null; }
   async md5(id: string) { const m = this.files.get(id)!.md5; const f = this.beforeUpdate; this.beforeUpdate = undefined; await f?.(); return f ? this.files.get(id)!.md5 : m; }
   async readText(id: string) { return this.files.get(id)!.body.text(); }
   async readBlob(id: string) { return this.files.get(id)!.body; }
@@ -117,6 +118,85 @@ describe('sincronización entre dos dispositivos', () => {
     expect(await b.blobs.get(ph.id)).toBeTruthy();
     await remove([ph.id], b); await syncOnce(b, drive);
     expect([...drive.files.values()].some((f) => f.photoId)).toBe(false);
+  });
+});
+
+/** Vista del mismo Drive para otra persona: solo ve lo suyo y lo que le compartieron. */
+class Guest implements RemoteStore {
+  own = new FakeDrive(); access = true;
+  constructor(private shared: FakeDrive, private ids: string[]) { this.own.n = 1000; }
+  private at(id: string) { if (this.ids.includes(id)) { if (!this.access) throw new Error('404'); return this.shared; } return this.own; }
+  list() { return this.own.list(); }
+  async info(id: string) { return this.ids.includes(id) && !this.access ? null : { ...(await this.at(id).info(id))!, owned: false }; }
+  async md5(id: string) { return this.at(id).md5(id); }
+  async readText(id: string) { return this.at(id).readText(id); }
+  async readBlob(id: string) { return this.at(id).readBlob(id); }
+  create(n: string, t: object, b: Blob) { return this.own.create(n, t, b); }
+  async update(id: string, n: string, b: Blob) { return this.at(id).update(id, n, b); }
+  async trash(id: string) { return this.at(id).trash(id); }
+}
+describe('viajes compartidos entre personas', () => {
+  const share = async () => {
+    const t = await trip(a);
+    await syncOnce(a, drive);
+    const fileId = [...drive.files.values()].find((f) => f.scope === t.id)!.id;
+    const photosId = (await drive.create('', { bundle: t.id }, new Blob(['{"photos":{}}']))).id;
+    const base = { id: linkId(t.id), sharedId: t.id, fileId, photosId, ownerName: 'Ana' };
+    await create('link', { ...base, owner: true }, a);
+    await patch('trip', t.id, {}, a);
+    const guest = new Guest(drive, [fileId, photosId]);
+    await create('link', { ...base, owner: false }, b);
+    return { t, guest, fileId };
+  };
+  const both = async (guest: Guest) => { for (let i = 0; i < 2; i++) { await syncOnce(a, drive); await syncOnce(b, guest); } await syncOnce(a, drive); };
+
+  it('los dos editan, y ven las categorías y fotos del otro', async () => {
+    const { t, guest } = await share();
+    const cat = await create('category', { name: 'Miradores', color: '#112233', icon: 'view', hidden: false, order: 'z', group: 'attraction' }, a);
+    await put([{ ...place('P', 1, 1, { categoryIds: [cat.id] }), tripId: t.id }], a);
+    const pa = await create('photo', { tripId: t.id, placeId: 'P', name: 'de A', caption: '' }, a);
+    await a.blobs.put({ id: pa.id, blob: new Blob(['A']) });
+    await both(guest);
+    expect(await b.entities.get(cat.id)).toMatchObject({ name: 'Miradores' });
+    expect(await b.blobs.get(pa.id)).toBeTruthy();
+    const pb = await create('photo', { tripId: t.id, placeId: 'P', name: 'de B', caption: '' }, b);
+    await b.blobs.put({ id: pb.id, blob: new Blob(['B']) });
+    await patch('trip', t.id, { name: 'De A' }, a); await patch('place', 'P', { notes: 'de B' }, b);
+    await both(guest);
+    for (const d of [a, b]) { expect(await name(d, t.id)).toBe('De A'); expect(await d.entities.get('P')).toMatchObject({ notes: 'de B' }); expect(await d.blobs.count()).toBe(2); expect(await d.pending.count()).toBe(0); }
+    // Nada del viaje ajeno termina en el Drive del invitado.
+    expect([...guest.own.files.values()].map((f) => f.scope)).toEqual(['library']);
+    await remove([pa.id], b); await both(guest);
+    expect(JSON.parse(await drive.readText([...drive.files.values()].find((f) => 'bundle' in f)!.id)).photos).not.toHaveProperty(pa.id);
+  });
+  it('salir no borra el viaje a los demás, y se aplica en los otros dispositivos', async () => {
+    const { t, guest } = await share(); await both(guest);
+    const c = newDb(); await syncOnce(c, guest);
+    expect(await name(c, t.id)).toBe('Norte');
+    await patch('link', linkId(t.id), { deletedAt: Date.now() }, b);
+    await syncOnce(b, guest); await syncOnce(c, guest); await syncOnce(a, drive);
+    expect([await b.entities.get(t.id), await c.entities.get(t.id)]).toEqual([undefined, undefined]);
+    expect((await a.entities.get(t.id))?.deletedAt).toBeUndefined();
+  });
+  it('si se quita el acceso, se conserva lo guardado y se recupera al volver', async () => {
+    const { t, guest } = await share(); await both(guest);
+    guest.access = false; await patch('trip', t.id, { name: 'Sin acceso' }, b); await syncOnce(b, guest);
+    expect(await name(b, t.id)).toBe('Sin acceso');
+    expect((await b.remote.get(t.id))?.lost).toBe(true);
+    expect(await guest.own.list()).toHaveLength(1);
+    guest.access = true; await both(guest);
+    expect((await b.remote.get(t.id))?.lost).toBeUndefined();
+    expect(await name(a, t.id)).toBe('Sin acceso');
+  });
+  it('si el dueño borra el archivo en Drive, el viaje se vuelve a guardar sin compartir', async () => {
+    const { t, fileId } = await share(); await syncOnce(a, drive);
+    await drive.trash(fileId); await syncOnce(a, drive);
+    expect((await a.entities.get(linkId(t.id)))?.deletedAt).toBeTruthy();
+    expect([...drive.files.values()].some((f) => f.scope === t.id)).toBe(true);
+  });
+  it('las copias exportadas no incluyen enlaces de otras cuentas', async () => {
+    await share();
+    expect(await exportJson(undefined, a)).not.toContain('"kind":"link"');
   });
 });
 

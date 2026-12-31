@@ -7,6 +7,7 @@ import { download, exportJson } from './export/exports';
 
 const Planner = lazy(() => import('./features/planner/Planner').then((m) => ({ default: m.Planner })));
 const Travel = lazy(() => import('./features/travel/Travel').then((m) => ({ default: m.Travel })));
+const Join = lazy(() => import('./features/Share').then((m) => ({ default: m.Join })));
 const Settings = lazy(() => import('./features/settings/Settings').then((m) => ({ default: m.Settings })));
 const Print = lazy(() => import('./features/Print').then((m) => ({ default: m.Print })));
 
@@ -27,7 +28,7 @@ export function App() {
   return (
     <>
       <Guard key={location.hash}><Suspense fallback={null}>
-        {page === 'viaje' && a ? <Planner key={a} tripId={a} /> : page === 'en-viaje' && a ? <Travel key={a} tripId={a} /> : page === 'imprimir' && a && b ? <Print tripId={a} itineraryId={b} dayId={c} /> : page === 'ajustes' ? <Settings /> : <Home />}
+        {page === 'viaje' && a ? <Planner key={a} tripId={a} /> : page === 'en-viaje' && a ? <Travel key={a} tripId={a} /> : page === 'imprimir' && a && b ? <Print tripId={a} itineraryId={b} dayId={c} /> : page === 'unirse' && a && b ? <Join fileId={a} photosId={b} /> : page === 'ajustes' ? <Settings /> : <Home />}
       </Suspense></Guard>
       <Overlays />
     </>

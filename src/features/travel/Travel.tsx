@@ -13,6 +13,7 @@ import { Icon } from '../../ui/Icon';
 import { go } from '../../ui/router';
 import { calcLeg, DAY_COLORS, dayTitle, deleteWithUndo, missingLegs, STOP_KINDS, stopName, stopTypeFor, toggleVisited, useAutoLegs, useTrip, type TripData } from '../data';
 import { SyncBadge } from '../SyncBadge';
+import { LostNotice } from '../Share';
 import { DraftCard, SearchBox, type Draft } from '../planner/AddPlace';
 import { LegLine, linksFor } from '../planner/DayBoard';
 import { StopEditor } from '../planner/Editors';
@@ -91,6 +92,7 @@ function TravelView({ data }: { data: TripData }) {
 
       <main className={tab === 'map' ? 'full' : ''}>
         {day && schedule && tab === 'today' && <div className="stack pad">
+          <LostNotice trip={trip} />
           {next ? <NextCard key={next.stop.id} data={data} x={next} loc={loc} onOpen={() => setOpen({ kind: next.place ? 'place' : 'stop', id: next.place?.id ?? next.stop.id })} onClosed={() => setOpen({ kind: 'closed', id: next.stop.id })} />
             : <Empty icon={schedule.stops.length ? 'check' : 'calendar'} title={schedule.stops.length ? 'Completaste todas las actividades del día' : 'No hay actividades en este día'} />}
           {day.notes && <p className="note">{day.notes}</p>}

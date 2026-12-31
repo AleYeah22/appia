@@ -53,9 +53,14 @@ export async function addPlace(page: Page, query: string, day: string) {
 
 /** Google Drive en memoria. Se puede compartir entre contextos para simular dos dispositivos. */
 export class FakeDrive {
-  files = new Map<string, { id: string; name: string; md5Checksum: string; createdTime: string; mimeType?: string; appProperties: Record<string, string>; body: string }>();
+  files = new Map<string, { id: string; name: string; md5Checksum: string; createdTime: string; mimeType?: string; appProperties: Record<string, string>; body: string; owner: string }>();
+  /** Personas invitadas a cada archivo, y archivos que cada una autorizó en la ventana de Google. */
+  shared = new Map<string, Set<string>>(); picked = new Set<string>(); mails: string[] = [];
   n = 0; user = 'u1'; expired = false; down = false; delay = 0;
-  async attach(ctx: BrowserContext) {
+  async attach(ctx: BrowserContext, who?: string) {
+    const me = () => who ?? this.user;
+    const can = (id: string) => this.files.get(id)?.owner === me() || (!!this.shared.get(id)?.has(me()) && this.picked.has(`${me()}|${id}`));
+    await ctx.route(/apis\.google\.com\/js\/api\.js/, (r) => r.fulfill({ contentType: 'text/javascript', body: `window.gapi = { load: (_, o) => o.callback() }; google.picker = (() => { let ids, cb; const b = new Proxy({}, { get: (_, k) => (x) => { if (k === 'setCallback') cb = x; if (k === 'build') return { setVisible: () => fetch('https://www.googleapis.com/elegir?ids=' + ids).then(() => cb({ action: 'picked' })) }; return b; } }); return { ViewId: {}, Feature: {}, DocsView: function () { return { setFileIds(x) { ids = x; return this; } }; }, PickerBuilder: function () { return b; } }; })();` }));
     await ctx.addInitScript(() => {
       (window as any).google = { accounts: { oauth2: { revoke() {}, initTokenClient: (o: any) => ({ requestAccessToken: () => setTimeout(() => o.callback({ access_token: 'tok', expires_in: 3600, scope: o.scope }), 5) }) } } };
     });
@@ -64,14 +69,22 @@ export class FakeDrive {
       if (this.delay) await new Promise((ok) => setTimeout(ok, this.delay));
       if (this.expired) return r.fulfill({ status: 401, json: {} });
       if (this.down) return r.fulfill({ status: 403, json: { error: { errors: [{ reason: 'storageQuotaExceeded' }] } } });
-      if (url.pathname.endsWith('/about')) return r.fulfill({ json: { user: { permissionId: this.user, emailAddress: `${this.user}@prueba.test` } } });
+      if (url.pathname === '/elegir') { for (const x of url.searchParams.get('ids')!.split(',')) if (this.shared.get(x)?.has(me())) this.picked.add(`${me()}|${x}`); return r.fulfill({ json: {} }); }
+      if (url.pathname.endsWith('/about')) return r.fulfill({ json: { user: { permissionId: me(), emailAddress: `${me()}@prueba.test` } } });
       const id = /files\/([^/?]+)/.exec(url.pathname)?.[1];
       if (method === 'GET' && !id) {
         const q = url.searchParams.get('q')!;
         const pairs = [...q.matchAll(/key='(\w+)' and value='([\w-]+)'/g)];
-        return r.fulfill({ json: { files: [...this.files.values()].filter((f) => pairs.every(([, k, v]) => f.appProperties[k] === v)).map(({ body: _, ...f }) => f) } });
+        return r.fulfill({ json: { files: [...this.files.values()].filter((f) => f.owner === me() && pairs.every(([, k, v]) => f.appProperties[k] === v)).map(({ body: _, ...f }) => f) } });
       }
-      if (method === 'GET') { const f = this.files.get(id!)!; return url.searchParams.get('alt') ? r.fulfill({ body: f.body }) : r.fulfill({ json: { md5Checksum: f.md5Checksum } }); }
+      if (id && !can(id)) return r.fulfill({ status: 404, json: { error: { errors: [{ reason: 'notFound' }] } } });
+      if (url.pathname.includes('/permissions')) {
+        const set = this.shared.get(id!) ?? new Set<string>(); this.shared.set(id!, set);
+        if (method === 'POST') { const m = JSON.parse(req.postData()!).emailAddress; set.add(m.split('@')[0]); if (url.searchParams.get('emailMessage')) this.mails.push(url.searchParams.get('emailMessage')!); return r.fulfill({ json: { id: m } }); }
+        if (method === 'DELETE') { set.delete(url.pathname.split('/').pop()!); return r.fulfill({ status: 204 }); }
+        return r.fulfill({ json: { permissions: [{ id: this.files.get(id!)!.owner, type: 'user', role: 'owner' }, ...[...set].map((u) => ({ id: u, type: 'user', role: 'writer', emailAddress: `${u}@prueba.test`, displayName: u }))] } });
+      }
+      if (method === 'GET') { const f = this.files.get(id!)!; return url.searchParams.get('alt') ? r.fulfill({ body: f.body }) : r.fulfill({ json: { id: f.id, md5Checksum: f.md5Checksum, createdTime: f.createdTime, appProperties: f.appProperties, trashed: false, ownedByMe: f.owner === me(), owners: [{ displayName: 'Ana' }] } }); }
       const raw = (await req.postDataBuffer())!.toString('utf8');
       let meta: any, body = '';
       if (url.pathname.startsWith('/upload')) {
@@ -81,7 +94,7 @@ export class FakeDrive {
       } else meta = JSON.parse(raw);
       if (meta.trashed) { this.files.delete(id!); return r.fulfill({ json: {} }); }
       const k = ++this.n, old = id ? this.files.get(id) : undefined;
-      const f = { appProperties: {}, ...old, ...meta, id: id ?? `f${k}`, md5Checksum: `m${k}`, createdTime: old?.createdTime ?? String(k).padStart(5, '0'), body };
+      const f = { appProperties: {}, ...old, ...meta, id: id ?? `f${k}`, md5Checksum: `m${k}`, createdTime: old?.createdTime ?? String(k).padStart(5, '0'), body: body || (old?.body ?? ''), owner: old?.owner ?? me() };
       this.files.set(f.id, f);
       const { body: _, ...out } = f;
       return r.fulfill({ json: out });
